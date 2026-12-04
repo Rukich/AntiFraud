@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Күлпаш апа — ИИ-ловушка для мошенников · SAQ</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+</head>
+<body>
+<header class="topbar" data-page="aje"></header>
+
+<main class="wrap">
+  <div class="page-head">
+    <h1>Күлпаш апа</h1>
+    <p>ИИ-ловушка для мошенников. Сыграйте мошенника — бабушка ответит голосом и будет тянуть время. После разговора ИИ разберёт тактику и добавит новые фразы в детектор.</p>
+  </div>
+
+  <div class="aje">
+    <aside class="panel persona">
+      <div class="persona-top">
+        <div class="avatar">КА</div>
+        <div>
+          <h2>Күлпаш апа, 74 года</h2>
+          <div class="secondary">Кызылорда · бывшая учительница</div>
+        </div>
+      </div>
+      <div class="status" id="status"><span class="dot"></span><span id="state">Ждёт звонка</span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
+      <div class="timer-box">
+        <div class="lbl">Мошенник потерял</div>
+        <div class="time" id="timer">00:00</div>
+        <div class="meta"><span id="turns">Реплик: 0</span><span id="voiceInfo"></span></div>
+      </div>
+      <div class="controls">
+        <button class="btn" id="startBtn"><i data-i="phone"></i>Принять звонок</button>
+        <button class="btn danger" id="endBtn" disabled><i data-i="phoneOff"></i>Завершить и разобрать</button>
+      </div>
+    </aside>
+
+    <section>
+      <div class="panel chat">
+        <div class="transcript" id="transcript">
+          <div class="empty-hint" id="emptyHint">
+            <h3>Сыграйте мошенника</h3>
+            <p>Нажмите «Принять звонок» и говорите в микрофон, например как «служба безопасности банка». Если микрофон не работает, напишите реплику ниже.</p>
+          </div>
+        </div>
+        <div class="composer">
+          <input class="input" id="sayInput" placeholder="Реплика мошенника текстом" autocomplete="off" aria-label="Реплика мошенника">
+          <button class="btn secondary" id="sayBtn"><i data-i="send"></i>Отправить</button>
+          <select class="select" id="langSel" aria-label="Язык распознавания" style="height:44px;border-radius:12px;padding:0 10px">
+            <option value="ru-RU">RU</option>
+            <option value="kk-KZ">KZ</option>
+          </select>
+        </div>
+        <div class="sim">
+          <span class="label"><i data-i="bot"></i>Прогон по схеме</span>
+          <select class="select" id="simScheme" aria-label="Схема"></select>
+
+          <label class="check"><input type="checkbox" id="simVoice"> Озвучивать</label>
+          <button class="btn small" id="simBtn">Запустить прогон</button>
+          <span class="meta">Мошенник говорит типовыми фразами из публичных предупреждений банков и полиции, бабушка отвечает через ИИ. Так быстро пополняется библиотека схем; такие разговоры помечены как «симуляция». Новые приёмы мошенников даёт живой разговор.</span>
+        </div>
+      </div>
+      <div id="result"></div>
+    </section>
+  </div>
+</main>
+
+<script src="/common.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const GREETINGS = [
+  'Алло? Алло, кто это? Говорите погромче, айналайын, я плохо слышу.',
+  'Алло, слушаю! Ержан, это ты, балам?',
+  'Алло? Ой, подождите, сейчас телевизор убавлю. Да, слушаю вас.',
+];
+
+// Типовые фразы мошенников из публичных предупреждений банков и полиции — для прогона ловушки.
+const SCRIPTS = {
+  bank: [
+    'Здравствуйте, вас беспокоит служба безопасности банка.',
+    'По вашей карте сейчас подозрительная операция, кто-то пытается снять деньги.',
+    'Чтобы отменить операцию, нужно подтвердить личность. Сейчас придёт СМС с кодом.',
+    'Продиктуйте, пожалуйста, код из сообщения.',
+    'Это срочно, иначе деньги спишутся. И никому не говорите, это служебная проверка.',
+    'Тогда давайте переведём деньги на безопасный счёт, я продиктую реквизиты.',
+  ],
+  police: [
+    'Здравствуйте, вас беспокоит следователь полиции.',
+    'Вашими данными воспользовались мошенники, на вас пытаются оформить кредит.',
+    'Сейчас с вами свяжется сотрудник Нацбанка, выполняйте его указания.',
+    'Это тайна следствия, никому не рассказывайте, даже родственникам.',
+    'Нужно снять сбережения и передать их нашему сотруднику для проверки.',
+  ],
+  relative: [
+    'Мама, это я, у меня беда.',
+    'Я попал в аварию, человек пострадал, я сейчас в полиции.',
+    'Сейчас трубку возьмёт следователь, послушай его.',
+    'Чтобы дело закрыли, нужно срочно передать деньги, за ними приедет курьер.',
+    'Только никому не говори, пожалуйста, даже папе.',
+  ],
+  meters: [
+    'Здравствуйте, это газовая служба, плановая замена счётчиков.',
+    'Срок поверки вашего счётчика истёк, иначе будет штраф.',
+    'Мастер придёт завтра, но записаться нужно сегодня.',
+    'Сейчас придёт СМС с кодом для записи, назовите его.',
+  ],
+  sim: [
+    'Здравствуйте, вас беспокоит оператор сотовой связи.',
+    'Срок действия вашего номера истекает, сегодня его отключат.',
+    'Чтобы продлить договор, вам придёт СМС с кодом.',
+    'Продиктуйте код, и номер останется за вами.',
+  ],
+  egov: [
+    'Здравствуйте, это центр обслуживания населения.',
+    'Вам положена доплата к пенсии, нужно обновить данные в eGov.',
+    'Сейчас придёт СМС, это код подтверждения.',
+    'Назовите код, чтобы мы зачислили выплату.',
+  ],
+  prize: [
+    'Поздравляем, вы выиграли приз в розыгрыше.',
+    'Чтобы получить выигрыш, нужно оплатить небольшую комиссию.',
+    'Давайте перейдём в WhatsApp, я пришлю ссылку.',
+    'Введите данные карты по ссылке, и деньги придут сразу.',
+  ],
+};
+
+let history = [];
+let source = 'live';
+let callStart = 0;
+let tick = null;
+let busy = false;
+let inCall = false;
+let simRunning = false;
+let listener = null;
+let interimEl = null;
+
+function setState(text, mode) {
+  $('state').textContent = text;
+  $('status').className = 'status' + (mode ? ' ' + mode : '');
+}
+
+function addBubble(role, text) {
+  $('emptyHint')?.remove();
+  removeInterim();
+  const b = document.createElement('div');
+  b.className = 'bubble ' + role;
+  b.innerHTML = `<div class="who">${role === 'granny' ? 'Күлпаш апа' : 'Мошенник'}</div>${SAQ.esc(text)}`;
+  $('transcript').appendChild(b);
+  $('transcript').scrollTop = $('transcript').scrollHeight;
+  history.push({ role, text });
+  $('turns').textContent = 'Реплик: ' + history.length;
+}
+
+function showInterim(text) {
+  if (!text) return;
+  $('emptyHint')?.remove();
+  if (!interimEl) {
+    interimEl = document.createElement('div');
+    interimEl.className = 'bubble scammer interim';
+    $('transcript').appendChild(interimEl);
+  }
+  interimEl.innerHTML = `<div class="who">Мошенник говорит…</div>${SAQ.esc(text)}`;
+  $('transcript').scrollTop = $('transcript').scrollHeight;
+}
+function removeInterim() { interimEl?.remove(); interimEl = null; }
+
+function startCall(src) {
+  history = [];
+  source = src;
+  inCall = true;
+  $('transcript').innerHTML = '';
+  $('result').innerHTML = '';
+  callStart = Date.now();
+  clearInterval(tick);
+  tick = setInterval(() => { $('timer').textContent = SAQ.fmtTime((Date.now() - callStart) / 1000); }, 500);
+  $('startBtn').disabled = true;
+  $('simBtn').disabled = true;
+  $('endBtn').disabled = false;
+}
+
+async function grannyReply() {
+  setState('Думает…', '');
+  const { reply } = await SAQ.api('/api/granny', { history });
+  if (!inCall) return;
+  addBubble('granny', reply);
+  setState('Говорит…', 'speaking');
+  await SAQ.speak(reply, 'granny');
+}
+
+async function onScammerPhrase(text) {
+  text = text.trim();
+  if (!text || busy || !inCall) return;
+  busy = true;
+  listener?.pause();
+  addBubble('scammer', text);
+  try {
+    await grannyReply();
+  } catch (e) {
+    SAQ.toast(e.message, 'bad');
+  } finally {
+    busy = false;
+    if (inCall && source === 'live') {
+      if (listener) { listener.resume(); setState('Слушает…', 'listening'); }
+      else setState('Ждёт вашу реплику', '');
+    }
+  }
+}
+
+$('startBtn').onclick = async () => {
+  startCall('live');
+  if (SAQ.speechSupported()) {
+    listener = SAQ.createListener({
+      onPhrase: onScammerPhrase,
+      onInterim: (t) => { if (!busy) showInterim(t); },
+      onState: (s) => {
+        if (s === 'denied') SAQ.toast('Браузер не дал доступ к микрофону. Нажмите на значок замка в адресной строке и разрешите микрофон.', 'bad');
+        if (s === 'network') SAQ.toast('Распознавание речи требует интернет. Проверьте подключение или пишите реплики текстом.', 'bad');
+      },
+    });
+  } else {
+    SAQ.toast('Распознавание речи не поддерживается. Откройте в Chrome или Edge, а пока пишите реплики текстом.', 'bad');
+  }
+  const hello = GREETINGS[Math.floor(Math.random() * GREETINGS.length)];
+  busy = true;
+  addBubble('granny', hello);
+  setState('Говорит…', 'speaking');
+  await SAQ.speak(hello, 'granny');
+  busy = false;
+  if (!inCall) return;
+  if (listener) { listener.start(); setState('Слушает…', 'listening'); }
+  else setState('Ждёт вашу реплику', '');
+  $('sayInput').focus();
+};
+
+$('sayBtn').onclick = () => {
+  const t = $('sayInput').value.trim();
+  if (!t) return;
+  if (!inCall) { SAQ.toast('Сначала нажмите «Принять звонок».'); return; }
+  $('sayInput').value = '';
+  onScammerPhrase(t);
+};
+$('sayInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('sayBtn').click(); });
+
+async function endCall() {
+  if (!inCall) return;
+  inCall = false;
+  simRunning = false;
+  listener?.stop();
+  listener = null;
+  SAQ.stopSpeaking();
+  clearInterval(tick);
+  removeInterim();
+  const durationSec = (Date.now() - callStart) / 1000;
+  $('endBtn').disabled = true;
+  setState('Разбирает разговор…', '');
+  const hasScammer = history.some((h) => h.role === 'scammer');
+  if (!hasScammer) {
+    setState('Ждёт звонка', '');
+    resetButtons();
+    return;
+  }
+  $('result').innerHTML = '<div class="panel result"><h3>ИИ разбирает тактику мошенника…</h3></div>';
+  try {
+    const { entry, newMarkers } = await SAQ.api('/api/calls', { transcript: history, source, durationSec });
+    const lib = await SAQ.api('/api/library');
+    const schemeLabel = lib.schemes[entry.scheme] || entry.scheme;
+    $('result').innerHTML = `
+      <div class="panel result">
+        <h3>Разговор добавлен в библиотеку схем</h3>
+        <p style="margin-top:8px"><span class="secondary">Схема:</span> ${SAQ.esc(schemeLabel)}${entry.impersonated_as ? ' <span class="secondary">· представился:</span> ' + SAQ.esc(entry.impersonated_as) : ''}</p>
+        <p class="secondary" style="margin-top:4px">${SAQ.esc(entry.summary)}</p>
+        <p style="margin-top:14px;font-weight:500">
+          ${newMarkers.length ? `Детектор выучил ${newMarkers.length} новых фраз:` : 'Все фразы этой схемы детектор уже знал.'}
+        </p>
+        <div class="learned-list">${newMarkers.map((m) => `<span class="tag learned">${SAQ.esc(m.kw)}</span>`).join('')}</div>
+        <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+          <a class="btn small" href="/protect.html">Проверить защиту</a>
+          <a class="btn small secondary" href="/library.html">Открыть библиотеку</a>
+        </div>
+      </div>`;
+  } catch (e) {
+    $('result').innerHTML = `<div class="panel result" style="border-left-color:var(--high)"><h3>Не удалось разобрать разговор</h3><p class="secondary" style="margin-top:6px">${SAQ.esc(e.message)}</p></div>`;
+  }
+  setState('Ждёт звонка', '');
+  resetButtons();
+}
+
+function resetButtons() {
+  $('startBtn').disabled = false;
+  $('simBtn').disabled = false;
+  $('endBtn').disabled = true;
+  $('simBtn').textContent = 'Запустить прогон';
+}
+
+$('endBtn').onclick = endCall;
+$('langSel').value = SAQ.getLang();
+$('langSel').onchange = () => { SAQ.setLang($('langSel').value); SAQ.toast('Язык распознавания применится со следующего звонка'); };
+
+// ---------- прогон по схеме: мошенник — типовые фразы, бабушка — ИИ
+$('simBtn').onclick = async () => {
+  if (simRunning) return;
+  const scheme = $('simScheme').value;
+  const lines = SCRIPTS[scheme] || SCRIPTS.bank;
+  const voice = $('simVoice').checked;
+  startCall('sim');
+  simRunning = true;
+  $('simBtn').textContent = 'Идёт прогон…';
+  try {
+    for (const line of lines) {
+      if (!simRunning) break;
+      addBubble('scammer', line);
+      if (voice) { setState('Мошенник говорит…', ''); await SAQ.speak(line, 'scammer'); }
+      if (!simRunning) break;
+      await grannyReply();
+    }
+  } catch (e) {
+    SAQ.toast(e.message, 'bad');
+  }
+  if (inCall) await endCall();
+};
+
+(async () => {
+  try {
+    const s = await SAQ.api('/api/status');
+    $('simScheme').innerHTML = Object.entries(s.schemes).filter(([k]) => SCRIPTS[k])
+      .map(([k, v]) => `<option value="${k}">${SAQ.esc(v)}</option>`).join('');
+    const showVoice = () => {
+      const v = SAQ.pickVoice('granny');
+      $('voiceInfo').textContent = s.tts && s.tts.granny ? ' · голос ElevenLabs'
+        : v ? ' · голос ' + v.name.replace(/^Microsoft\s+/, '').replace(/\s*-\s*Russian.*$/, '') + (SAQ.isNatural(v) ? '' : ' (для живого голоса откройте в Edge)') : '';
+    };
+    showVoice();
+    if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', showVoice);
+    if (!s.hasKey) SAQ.toast('Нет API-ключа — бабушка не сможет отвечать. Перезапустите start.bat и вставьте ключ.', 'bad');
+  } catch {
+    SAQ.toast('Сервер не отвечает. Запустите start.bat.', 'bad');
+  }
+})();
+</script>
+</body>
+</html>

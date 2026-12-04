@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Защита пенсионера · SAQ</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+</head>
+<body>
+<header class="topbar" data-page="protect"></header>
+
+<main class="wrap">
+  <!-- ожидание -->
+  <section id="idle" class="idle">
+    <button class="big-start" id="startBtn"><i data-i="phone"></i>Мне звонят —<br>проверить звонок</button>
+    <p class="lead-big">Включите громкую связь и нажмите кнопку.</p>
+    <label class="check" style="margin-top:12px;justify-content:center;width:100%">Язык разговора:
+      <select class="select" id="langSel" style="height:36px;font-size:.875rem">
+        <option value="ru-RU">Русский</option>
+        <option value="kk-KZ">Қазақша</option>
+      </select>
+    </label>
+    <p class="meta" id="learnedNote"></p>
+    <div class="tools">
+      <button class="btn secondary" id="msgBtn"><i data-i="message"></i>Проверить сообщение</button>
+      <button class="btn secondary" id="setBtn"><i data-i="sliders"></i>Семья и кодовое слово</button>
+      <button class="btn secondary" id="demoBank"><i data-i="play"></i>Демо: звонок «из банка»</button>
+      <button class="btn secondary" id="demoRel"><i data-i="play"></i>Демо: «внук в беде»</button>
+    </div>
+  </section>
+
+  <!-- слушаем -->
+  <section id="listen" class="listen" hidden>
+    <div class="panel gauge-card">
+      <div class="gauge" id="gauge"><div class="inner"><div class="pct" id="pct">0%</div><div class="lvl" id="lvl">Спокойно</div></div></div>
+      <div class="state-line" id="status">Слушаю разговор…</div>
+      <div class="mic-meter" id="micMeter" hidden><span class="meta">Микрофон</span><div class="mic-track"><div class="mic-fill" id="micFill"></div></div></div>
+      <label class="mic-meter"><span class="meta">Чувствительность</span><input type="range" id="gainSel" min="1" max="6" step="0.5" style="flex:1;accent-color:var(--accent)"></label>
+      <button class="btn secondary block" id="stopBtn">Закончить проверку</button>
+    </div>
+    <div>
+      <div class="panel explain" id="explain">
+        <div class="meta ai">Что происходит</div>
+        <div class="ru" id="explainRu">Пока ничего подозрительного. Слушаю дальше.</div>
+        <div class="kk" id="explainKk"></div>
+      </div>
+      <div class="hint-code" id="hintCode" hidden></div>
+      <div class="panel stages" id="stages"></div>
+      <div class="panel heard" id="heard"></div>
+    </div>
+  </section>
+</main>
+
+<!-- тревога -->
+<div class="alarm" id="alarm" role="alertdialog" aria-labelledby="alarmTitle">
+  <div class="stop" id="alarmTitle">ТОҚТАҢЫЗ!</div>
+  <div class="stop-ru">Положите трубку — это мошенники</div>
+  <div class="why" id="alarmWhy"></div>
+  <div class="sent" id="alarmSent" hidden></div>
+  <div class="alarm-actions">
+    <a class="btn white" id="callFamily" href="#"><i data-i="phone"></i><span id="callFamilyText">Позвонить внуку</span></a>
+    <button class="btn line" id="notScam">Это не мошенник</button>
+  </div>
+</div>
+
+<!-- проверка сообщения -->
+<div class="sheet" id="msgSheet">
+  <div class="sheet-box" role="dialog" aria-labelledby="msgTitle">
+    <h2 id="msgTitle">Проверить сообщение</h2>
+    <label class="field"><span>Текст SMS, WhatsApp или Telegram</span>
+      <textarea class="input" id="msgText" placeholder="Например: Ваша карта заблокирована. Перейдите по ссылке и введите код…"></textarea>
+    </label>
+    <div class="sheet-actions">
+      <button class="btn" id="msgCheck">Проверить сообщение</button>
+      <button class="btn secondary" id="msgClose">Закрыть</button>
+    </div>
+    <div id="msgResult"></div>
+  </div>
+</div>
+
+<!-- настройки семьи -->
+<div class="sheet" id="setSheet">
+  <div class="sheet-box" role="dialog" aria-labelledby="setTitle">
+    <h2 id="setTitle">Семья</h2>
+    <label class="field"><span>Кого защищаем (так увидит семья)</span><input class="input" id="sWho" placeholder="Мама"></label>
+    <label class="field"><span>Кому сообщать</span><input class="input" id="sHelper" placeholder="Ержан"></label>
+    <label class="field"><span>Телефон для кнопки «Позвонить»</span><input class="input" id="sPhone" placeholder="+7 7__ ___ __ __" inputmode="tel"></label>
+    <label class="field"><span>Семейное кодовое слово — знают только свои</span><input class="input" id="sCode" placeholder="например: Мырза"></label>
+    <div class="sheet-actions"><button class="btn" id="setSave">Сохранить</button><button class="btn secondary" id="setClose">Закрыть</button></div>
+
+    <div class="tg-box">
+      <h3>Уведомления в Telegram</h3>
+      <p class="secondary" style="margin-top:4px">Когда защита определит мошенника, родственнику сразу придёт сообщение в Telegram.</p>
+      <div id="tgBox" style="margin-top:12px"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script src="/detector.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const detector = new Detector();
+const STAGE_ORDER = ['impersonation', 'urgency', 'request', 'secrecy', 'relative', 'channel'];
+
+const DEMOS = {
+  bank: [
+    'Здравствуйте! Вас беспокоит служба безопасности вашего банка.',
+    'По вашей карте сейчас подозрительная операция на сорок тысяч тенге. Это вы делали?',
+    'Нужно срочно её отменить, иначе деньги спишутся.',
+    'Сейчас вам придёт СМС. Продиктуйте мне код, я отменю операцию.',
+    'И пожалуйста, никому не говорите и не кладите трубку, это служебная проверка.',
+  ],
+  relative: [
+    'Мама, это я… у меня беда.',
+    'Я попал в аварию, сбил человека, я сейчас в полиции.',
+    'Мама, только никому не говори, пожалуйста, даже папе.',
+    'Сейчас трубку возьмёт следователь. Нужно срочно передать деньги, чтобы закрыть дело.',
+  ],
+};
+
+let settings = loadSettings();
+let heard = '';
+let listener = null;
+let running = false;
+let demoRunning = false;
+let alarmed = false;
+let relativeAlerted = false;
+let live = '';
+let aiRisk = 0;
+let aiAsked = false;
+let aiBusy = false;
+let lastAiAt = 0;
+let lastAiLen = 0;
+
+function loadSettings() {
+  try { return Object.assign({ who: 'Мама', helper: 'Ержан', phone: '', code: '' }, JSON.parse(localStorage.getItem('saq-settings') || '{}')); }
+  catch { return { who: 'Мама', helper: 'Ержан', phone: '', code: '' }; }
+}
+
+// Итоговый риск. Если ИИ уверен (70%+) — доверяем ему полностью.
+// Если не уверен — он может поднять оценку детектора не больше чем на 25 пунктов,
+// чтобы обычные звонки не давали ложную тревогу.
+function combined(localRisk) {
+  if (aiRisk >= 70) return Math.max(localRisk, aiRisk);
+  return Math.max(localRisk, Math.min(aiRisk, localRisk + 25));
+}
+
+function showScores(localRisk) {
+  $('explain').querySelector('.ai').textContent = aiAsked
+    ? `Детектор ${Math.round(localRisk)}% · ИИ ${Math.round(aiRisk)}%`
+    : `Детектор ${Math.round(localRisk)}% · ИИ анализирует…`;
+}
+
+function renderStages(r) {
+  $('stages').innerHTML = STAGE_ORDER.map((s) => {
+    const hits = r.stages[s] || [];
+    const kws = hits.slice(0, 3).map((h) => h.learned
+      ? `<span class="from-trap" title="Эту фразу выучила ловушка Күлпаш апа">«${SAQ.esc(h.kw)}» · из ловушки</span>`
+      : `«${SAQ.esc(h.kw)}»`).join(', ');
+    return `<div class="stage ${hits.length ? 'on' : ''}"><span class="dot"></span>${STAGE_INFO[s].label}<span class="kws">${kws}</span></div>`;
+  }).join('');
+}
+
+function setGauge(risk) {
+  const level = risk >= 65 ? 'red' : risk >= 35 ? 'yellow' : 'green';
+  const col = { red: 'var(--high)', yellow: 'var(--mid-line)', green: 'var(--low)' }[level];
+  $('gauge').style.setProperty('--risk', risk);
+  $('gauge').style.setProperty('--gcol', col);
+  $('pct').textContent = Math.round(risk) + '%';
+  $('lvl').textContent = { red: 'Опасно!', yellow: 'Осторожно', green: 'Спокойно' }[level];
+  return level;
+}
+
+// То, что слышно сейчас: утверждённые фразы + то, что человек ещё договаривает.
+function currentText() {
+  return (heard + ' ' + live).trim();
+}
+
+function renderHeard() {
+  if (!heard && !live) { $('heard').innerHTML = 'Здесь появится то, что говорит собеседник…'; return; }
+  $('heard').innerHTML = '<b>Слышу:</b> ' + SAQ.esc(heard) + (live ? ' <span style="color:var(--fg-3)">' + SAQ.esc(live) + '…</span>' : '');
+  $('heard').scrollTop = $('heard').scrollHeight;
+}
+
+function update() {
+  const r = detector.analyze(currentText());
+  renderStages(r);
+  showScores(r.risk);
+  const risk = combined(r.risk);
+  const level = setGauge(risk);
+  if (!aiBusy && aiRisk === 0) $('explainRu').textContent = r.explanation;
+
+  if (r.stages.relative) {
+    $('hintCode').hidden = false;
+    $('hintCode').textContent = settings.code
+      ? 'Спросите: «Какое у нас семейное кодовое слово?» Настоящий внук его знает.'
+      : 'Спросите то, что знает только настоящий внук, и перезвоните ему сами.';
+    if (!relativeAlerted) {
+      relativeAlerted = true;
+      SAQ.api('/api/alert', { who: settings.who, level: 'yellow', risk, reason: '«Родственник» по телефону говорит, что попал в беду. Позвоните ей и проверьте.' }).catch(() => {});
+    }
+  }
+  if (level === 'red' && !alarmed) raiseAlarm(r);
+  else maybeAskAi(r);
+}
+
+async function maybeAskAi(r) {
+  if (aiBusy || alarmed) return;
+  const text = currentText();
+  const grew = text.length - lastAiLen;
+  if (grew < 12 || Date.now() - lastAiAt < 2000) return;
+  aiBusy = true;
+  lastAiAt = Date.now();
+  lastAiLen = text.length;
+  try {
+    const a = await SAQ.api('/api/explain', { text });
+    if (!running || alarmed) return;
+    aiRisk = a.risk;
+    aiAsked = true;
+    showScores(detector.analyze(currentText()).risk);
+    if (a.explanation_ru) {
+      $('explainRu').textContent = a.explanation_ru;
+      $('explainKk').textContent = a.explanation_kk || '';
+    }
+    const level = setGauge(combined(detector.analyze(currentText()).risk));
+    if (level === 'red' && !alarmed) raiseAlarm(detector.analyze(currentText()), a);
+  } catch (e) {
+    // без интернета работает только мгновенный детектор
+  } finally {
+    aiBusy = false;
+  }
+}
+
+async function raiseAlarm(r, ai) {
+  alarmed = true;
+  listener?.stop();
+  demoRunning = false;
+  SAQ.stopSpeaking();
+  const why = (ai && ai.explanation_ru) || r.explanation;
+  $('alarmWhy').textContent = why;
+  $('callFamily').href = settings.phone ? 'tel:' + settings.phone.replace(/[^\d+]/g, '') : '#';
+  $('callFamilyText').textContent = `Позвонить: ${settings.helper || 'внуку'}`;
+  $('alarm').classList.add('show');
+  try {
+    await SAQ.api('/api/alert', { who: settings.who, level: 'red', risk: Math.max(r.risk, aiRisk), reason: why });
+    $('alarmSent').hidden = false;
+    $('alarmSent').innerHTML = SAQ.icon('check') + SAQ.esc(`${settings.helper || 'Семья'} уже получил уведомление`);
+  } catch {}
+  await SAQ.speak('Тоқтаңыз! Тоқтаңыз!', 'kk');
+  if (!$('alarm').classList.contains('show')) return;
+  await SAQ.speak('Положите трубку. Это мошенники. ' + why, 'alert');
+}
+
+function addHeard(text) {
+  heard += (heard ? ' ' : '') + text;
+  live = '';
+  renderHeard();
+  update();
+}
+
+function onLive(text) {
+  if (!running || alarmed) return;
+  live = text;
+  renderHeard();
+  if (live) update();
+}
+
+function enterListening(statusText) {
+  heard = ''; live = ''; aiRisk = 0; aiAsked = false; alarmed = false; relativeAlerted = false; lastAiLen = 0; lastAiAt = 0;
+  running = true;
+  $('idle').hidden = true;
+  $('listen').hidden = false;
+  $('status').textContent = statusText;
+  $('heard').innerHTML = 'Здесь появится то, что говорит собеседник…';
+  $('hintCode').hidden = true;
+  $('explain').querySelector('.ai').textContent = 'Детектор 0% · ИИ ждёт текст';
+  $('explainRu').textContent = 'Пока ничего подозрительного. Слушаю дальше.';
+  $('explainKk').textContent = '';
+  setGauge(0);
+  renderStages({ stages: {} });
+}
+
+let meterRaf = 0;
+function runMeter() {
+  cancelAnimationFrame(meterRaf);
+  $('micMeter').hidden = false;
+  const tick = () => {
+    $('micFill').style.width = Math.round(SAQ.micLevel * 100) + '%';
+    if (running && listener) meterRaf = requestAnimationFrame(tick);
+    else $('micMeter').hidden = true;
+  };
+  tick();
+}
+
+function stopAll() {
+  running = false;
+  demoRunning = false;
+  listener?.stop();
+  listener = null;
+  SAQ.stopSpeaking();
+  $('alarm').classList.remove('show');
+  $('listen').hidden = true;
+  $('idle').hidden = false;
+}
+
+$('startBtn').onclick = () => {
+  if (!SAQ.speechSupported()) { SAQ.toast('Откройте SAQ в Google Chrome или Microsoft Edge — этот браузер не распознаёт речь.', 'bad'); return; }
+  enterListening('Слушаю разговор…');
+  listener = SAQ.createListener({
+    silenceMs: 800,
+    onPhrase: addHeard,
+    onInterim: onLive,
+    onState: (s) => {
+      if (s === 'denied') SAQ.toast('Разрешите доступ к микрофону (значок замка в адресной строке).', 'bad');
+      if (s === 'network') SAQ.toast('Нет интернета для распознавания речи.', 'bad');
+    },
+  });
+  listener.start().then(runMeter);
+};
+
+async function runDemo(lines) {
+  enterListening('Демо: слушаю звонок…');
+  demoRunning = true;
+  for (const line of lines) {
+    if (!demoRunning || alarmed) break;
+    addHeard(line);
+    await SAQ.speak(line, 'scammer');
+    await new Promise((res) => setTimeout(res, 450));
+  }
+  if (!alarmed && demoRunning) $('status').textContent = 'Звонок закончился';
+}
+$('gainSel').value = SAQ.getGain();
+$('gainSel').oninput = () => SAQ.setGain($('gainSel').value);
+$('langSel').value = SAQ.getLang();
+$('langSel').onchange = () => SAQ.setLang($('langSel').value);
+$('demoBank').onclick = () => runDemo(DEMOS.bank);
+$('demoRel').onclick = () => runDemo(DEMOS.relative);
+
+$('stopBtn').onclick = stopAll;
+$('notScam').onclick = stopAll;
+$('callFamily').onclick = (e) => { if (!settings.phone) { e.preventDefault(); SAQ.toast('Добавьте телефон в «Семья и кодовое слово».'); } };
+
+// ---------- проверка сообщения
+$('msgBtn').onclick = () => { $('msgSheet').classList.add('show'); $('msgText').focus(); };
+$('msgClose').onclick = () => $('msgSheet').classList.remove('show');
+$('msgCheck').onclick = async () => {
+  const text = $('msgText').value.trim();
+  if (!text) return;
+  const r = detector.analyze(text);
+  const show = (level, risk, main, extra) => {
+    const title = { red: 'Похоже на мошенников', yellow: 'Будьте осторожны', green: 'Похоже на обычное сообщение' }[level];
+    $('msgResult').innerHTML = `<div class="verdict ${level}"><div class="v">${title} · ${Math.round(risk)}%</div><div class="w">${SAQ.esc(main)}</div>${extra ? `<div class="x">${SAQ.esc(extra)}</div>` : ''}</div>`;
+  };
+  show(r.level, r.risk, r.explanation, 'ИИ уточняет…');
+  try {
+    const a = await SAQ.api('/api/explain', { text });
+    const risk = Math.max(r.risk, a.risk);
+    const level = risk >= 65 ? 'red' : risk >= 35 ? 'yellow' : 'green';
+    show(level, risk, a.explanation_ru || r.explanation, [a.explanation_kk, a.advice_ru].filter(Boolean).join(' · '));
+  } catch {
+    show(r.level, r.risk, r.explanation, '');
+  }
+};
+
+// ---------- настройки
+$('setBtn').onclick = () => {
+  $('sWho').value = settings.who; $('sHelper').value = settings.helper; $('sPhone').value = settings.phone; $('sCode').value = settings.code;
+  $('setSheet').classList.add('show');
+  renderTelegram();
+};
+$('setClose').onclick = () => $('setSheet').classList.remove('show');
+
+// ---------- Telegram
+async function renderTelegram() {
+  const box = $('tgBox');
+  let t;
+  try { t = await SAQ.api('/api/telegram'); } catch (e) { box.textContent = e.message; return; }
+  if (!t.configured) {
+    if (!t.canSetup) { box.innerHTML = '<p class="secondary">Бота подключают на ноутбуке, где запущен SAQ.</p>'; return; }
+    box.innerHTML = `
+      <ol class="secondary" style="padding-left:20px;margin:0 0 12px">
+        <li>Откройте в Telegram <b>@BotFather</b> и отправьте <b>/newbot</b>.</li>
+        <li>Придумайте имя и адрес бота (адрес должен заканчиваться на <b>bot</b>).</li>
+        <li>BotFather пришлёт токен вида <code>1234567890:AAH…</code> — скопируйте его сюда.</li>
+      </ol>
+      <label class="field"><span>Токен бота</span><input class="input" id="tgToken" placeholder="1234567890:AAH..." autocomplete="off"></label>
+      <button class="btn" id="tgConnect">Подключить бота</button>`;
+    $('tgConnect').onclick = async () => {
+      $('tgConnect').disabled = true;
+      try { await SAQ.api('/api/telegram/setup', { token: $('tgToken').value }); SAQ.toast('Бот подключён', 'good'); }
+      catch (e) { SAQ.toast(e.message, 'bad'); }
+      renderTelegram();
+    };
+    return;
+  }
+  const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=0&data=' + encodeURIComponent(t.link);
+  box.innerHTML = `
+    <p>Бот <b>@${SAQ.esc(t.bot)}</b> подключён.</p>
+    <p class="secondary" style="margin-top:8px">Отправьте эту ссылку родственнику или дайте отсканировать QR-код. Он откроет бота и нажмёт «Старт».</p>
+    <div style="display:flex;gap:14px;align-items:center;margin-top:10px;flex-wrap:wrap">
+      <img src="${qr}" alt="QR-код бота" width="120" height="120" style="border:1px solid var(--border);border-radius:8px;padding:6px;background:#fff">
+      <div style="flex:1;min-width:200px">
+        <code style="word-break:break-all;font-size:.875rem;background:var(--surface-2);padding:3px 8px;border-radius:6px">${SAQ.esc(t.link)}</code>
+        <div style="margin-top:8px"><button class="btn small secondary" id="tgCopy">Скопировать ссылку</button></div>
+      </div>
+    </div>
+    <p style="margin-top:12px"><span class="secondary">Подключились:</span> ${t.subscribers.length ? t.subscribers.map(SAQ.esc).join(', ') : 'пока никто'}</p>
+    <div class="sheet-actions" style="margin-top:10px;flex-wrap:wrap">
+      <button class="btn small" id="tgTest">Отправить проверку</button>
+      <button class="btn small secondary" id="tgRefresh">Обновить</button>
+      ${t.canSetup ? '<button class="btn small secondary" id="tgReset">Отключить бота</button>' : ''}
+    </div>`;
+  $('tgCopy').onclick = () => navigator.clipboard.writeText(t.link).then(() => SAQ.toast('Ссылка скопирована', 'good'), () => SAQ.toast(t.link));
+  $('tgRefresh').onclick = renderTelegram;
+  $('tgTest').onclick = async () => {
+    try { const r = await SAQ.api('/api/telegram/test', {}); SAQ.toast(`Отправлено: ${r.sent}`, 'good'); }
+    catch (e) { SAQ.toast(e.message, 'bad'); }
+  };
+  if ($('tgReset')) $('tgReset').onclick = async () => {
+    if (!confirm('Отключить бота? Родственники перестанут получать уведомления.')) return;
+    await SAQ.api('/api/telegram/reset', {});
+    renderTelegram();
+  };
+}
+$('setSave').onclick = () => {
+  settings = { who: $('sWho').value.trim() || 'Мама', helper: $('sHelper').value.trim() || 'Ержан', phone: $('sPhone').value.trim(), code: $('sCode').value.trim() };
+  localStorage.setItem('saq-settings', JSON.stringify(settings));
+  $('setSheet').classList.remove('show');
+  SAQ.toast('Сохранено', 'good');
+};
+
+(async () => {
+  const n = await detector.loadLearned();
+  $('learnedNote').textContent = n
+    ? `Детектор уже знает ${n} фраз, которые собрала ловушка Күлпаш апа.`
+    : 'Поговорите с Күлпаш апа — и детектор выучит новые приёмы мошенников.';
+})();
+</script>
+</body>
+</html>

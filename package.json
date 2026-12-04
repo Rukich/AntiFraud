@@ -1,0 +1,14 @@
+{
+  "name": "saq",
+  "version": "1.0.0",
+  "description": "SAQ — защита пожилых от телефонных мошенников: ИИ-бабушка-ловушка, детектор и уведомления семье",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}

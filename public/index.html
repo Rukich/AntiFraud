@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>SAQ — защита пожилых от телефонных мошенников</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+</head>
+<body>
+<header class="topbar" data-page="home"></header>
+<div id="banner"></div>
+
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <h1>Мошенник звонит не бабушке, а нашему ИИ</h1>
+      <p class="lead">SAQ защищает пожилых людей от телефонного обмана. ИИ-бабушка Күлпаш апа отвечает мошенникам и тратит их время. Каждый такой разговор учит детектор, который стоит на телефоне у настоящего пенсионера.</p>
+      <div class="actions">
+        <a class="btn" href="/protect.html"><i data-i="shield"></i>Включить защиту</a>
+        <a class="btn secondary" href="/aje.html"><i data-i="headset"></i>Позвонить в ловушку</a>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h3>Как это работает</h3></div>
+      <ol class="steps">
+        <li><span class="n">1</span><div><div class="t">Ловушка</div><div class="d">Күлпаш апа держит мошенника на линии, пока он не звонит настоящим людям.</div></div></li>
+        <li><span class="n">2</span><div><div class="t">Разбор</div><div class="d">ИИ находит в разговоре схему, стадии давления и характерные фразы.</div></div></li>
+        <li><span class="n">3</span><div><div class="t">Защита</div><div class="d">Новые фразы сразу попадают в детектор на телефоне пенсионера.</div></div></li>
+        <li><span class="n">4</span><div><div class="t">Семья</div><div class="d">При опасности родственник получает уведомление и перезванивает.</div></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="cards">
+    <a class="card panel" href="/aje.html">
+      <span class="icon-box"><i data-i="headset"></i></span>
+      <h3>Күлпаш апа</h3>
+      <p>ИИ-ловушка. Позвоните ей как мошенник и посмотрите, сколько времени она у вас отнимет.</p>
+      <span class="go">Открыть ловушку <i data-i="arrow"></i></span>
+    </a>
+    <a class="card panel" href="/protect.html">
+      <span class="icon-box"><i data-i="shield"></i></span>
+      <h3>Защита пенсионера</h3>
+      <p>Одна кнопка. Приложение слушает разговор, показывает риск и предупреждает голосом.</p>
+      <span class="go">Открыть защиту <i data-i="arrow"></i></span>
+    </a>
+    <a class="card panel" href="/library.html">
+      <span class="icon-box"><i data-i="book"></i></span>
+      <h3>Библиотека схем</h3>
+      <p>Все разобранные разговоры: схемы, приёмы и фразы, которые выучил детектор.</p>
+      <span class="go">Открыть библиотеку <i data-i="arrow"></i></span>
+    </a>
+  </section>
+
+  <div class="panel panel-pad phone-box" id="phoneBox"></div>
+
+  <div class="panel family-link" id="familyLink">
+    <i data-i="users"></i>
+    <strong>Телефон семьи</strong>
+    <span class="secondary">откройте ссылку на телефоне родственника, чтобы получать уведомления</span>
+    <code id="famUrl">…</code>
+  </div>
+</main>
+
+<script src="/common.js"></script>
+<script>
+function renderPhone(pub) {
+  const box = document.getElementById('phoneBox');
+  // на самом телефоне этот блок не нужен
+  if (window.matchMedia('(display-mode: standalone)').matches || /android|iphone/i.test(navigator.userAgent)) { box.remove(); return; }
+  if (pub) {
+    const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=0&data=' + encodeURIComponent(pub + '/?app=1');
+    box.innerHTML = `
+      <img src="${qr}" alt="QR-код для телефона">
+      <div>
+        <h3>Установить SAQ на телефон</h3>
+        <p class="secondary" style="margin-top:6px">Адрес: <code>${SAQ.esc(pub)}</code></p>
+        <ol>
+          <li>Отсканируйте QR-код камерой Android и откройте ссылку в Chrome.</li>
+          <li>Меню ⋮ → «Установить приложение» (или «Добавить на главный экран»).</li>
+          <li>Откройте SAQ с главного экрана и разрешите микрофон.</li>
+        </ol>
+        <p class="meta" style="margin-top:10px">Ноутбук работает сервером: не закрывайте окно start.bat. После перезапуска адрес меняется.</p>
+      </div>`;
+  } else {
+    box.innerHTML = `
+      <span class="icon-box" style="width:48px;height:48px;border-radius:12px;background:var(--surface-2);display:grid;place-items:center">${SAQ.icon('smartphone')}</span>
+      <div>
+        <h3>Приложение на телефон</h3>
+        <p class="secondary" style="margin-top:6px">Чтобы открыть SAQ на телефоне, нужен безопасный адрес (https).</p>
+        <ol>
+          <li>Скачайте cloudflared-windows-amd64.exe со страницы github.com/cloudflare/cloudflared/releases.</li>
+          <li>Положите файл в папку проекта рядом с start.bat.</li>
+          <li>Перезапустите start.bat — здесь появится QR-код.</li>
+        </ol>
+      </div>`;
+    // туннель стартует несколько секунд — проверим ещё раз
+    setTimeout(async () => {
+      try { const s = await SAQ.api('/api/status'); if (s.publicUrl) location.reload(); } catch {}
+    }, 12000);
+  }
+}
+
+(async () => {
+  try {
+    const s = await SAQ.api('/api/status');
+    const pub = s.publicUrl || '';
+    const urls = pub ? [pub + '/family'] : (s.lanUrls || []).map((u) => u + '/family');
+    renderPhone(pub);
+    if (pub) document.querySelector('#familyLink .secondary').textContent = 'откройте ссылку на телефоне родственника — работает через интернет, общий Wi-Fi не нужен';
+    document.getElementById('famUrl').textContent = urls[0] || location.origin + '/family';
+    if (urls.length > 1) document.getElementById('famUrl').title = urls.join('\n');
+    if (!s.hasKey) {
+      document.getElementById('banner').innerHTML = '<div class="banner bad">Нет API-ключа. Закройте окно сервера, удалите файл .env (если есть) и снова запустите start.bat — он попросит вставить ключ.</div>';
+    }
+  } catch (e) {
+    document.getElementById('banner').innerHTML = '<div class="banner bad">Сервер не отвечает. Запустите start.bat.</div>';
+  }
+  if (!SAQ.speechSupported()) {
+    document.getElementById('banner').innerHTML += '<div class="banner">Этот браузер не умеет распознавать речь. Откройте SAQ в Google Chrome или Microsoft Edge.</div>';
+  }
+})();
+</script>
+</body>
+</html>

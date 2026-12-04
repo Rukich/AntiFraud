@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Библиотека схем · SAQ</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+</head>
+<body>
+<header class="topbar" data-page="library"></header>
+
+<main class="wrap">
+  <div class="page-head">
+    <h1>Библиотека схем</h1>
+    <p>Всё, что ловушка Күлпаш апа узнала о мошенниках. ИИ разбирает каждый разговор на схему, стадии давления и короткие фразы. Эти фразы сразу попадают в детектор на телефоне пенсионера.</p>
+  </div>
+
+  <div class="panel stats" id="stats"></div>
+
+  <div class="grid2">
+    <div class="panel"><div class="panel-head"><h3>Схемы, которые ловит бабушка</h3></div><div id="schemes" style="padding:8px 0"></div></div>
+    <div class="panel"><div class="panel-head"><h3>Фразы, которые выучил детектор</h3></div><div id="markers"></div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h3>Разговоры</h3></div>
+    <div id="calls"></div>
+  </div>
+
+  <p class="meta" id="usage" style="margin-top:16px"></p>
+</main>
+
+<script src="/common.js"></script>
+<script src="/detector.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+
+function tokensLine(u) {
+  const parts = [];
+  const avg = (k) => u[k] && u[k].calls ? Math.round((u[k].input_tokens + u[k].output_tokens) / u[k].calls) : null;
+  if (avg('granny')) parts.push(`ответ бабушки ≈ ${avg('granny')} токенов`);
+  if (avg('explain')) parts.push(`проверка звонка или сообщения ≈ ${avg('explain')} токенов`);
+  if (avg('analyze')) parts.push(`разбор разговора ≈ ${avg('analyze')} токенов`);
+  return parts.length ? 'Стоимость в среднем: ' + parts.join(' · ') + '.' : '';
+}
+
+(async () => {
+  let lib;
+  try { lib = await SAQ.api('/api/library'); }
+  catch (e) { $('stats').innerHTML = `<div class="banner bad">${SAQ.esc(e.message)}</div>`; return; }
+  const s = lib.stats;
+  $('stats').innerHTML = `
+    <div class="stat hl"><div class="n">${s.markers}</div><div class="l">фраз выучил детектор</div></div>
+    <div class="stat"><div class="n">${s.calls}</div><div class="l">разговоров разобрано · ${s.live} живых, ${s.simulated} симуляций</div></div>
+    <div class="stat"><div class="n">${s.minutesWasted}</div><div class="l">минут мошенники потратили на бабушку (живые звонки)</div></div>
+    <div class="stat"><div class="n">${Object.keys(lib.byScheme).length}</div><div class="l">разных схем</div></div>`;
+
+  const max = Math.max(1, ...Object.values(lib.byScheme));
+  const schemeRows = Object.entries(lib.byScheme).sort((a, b) => b[1] - a[1]);
+  $('schemes').innerHTML = schemeRows.length
+    ? schemeRows.map(([k, n]) => `<div class="bar"><span>${SAQ.esc(lib.schemes[k] || k)}</span><div class="track"><div class="fill" style="width:${(n / max) * 100}%"></div></div><b>${n}</b></div>`).join('')
+    : '<div class="empty">Пока пусто. Поговорите с Күлпаш апа или запустите прогон по схеме.</div>';
+
+  const byStage = {};
+  for (const m of lib.markers) (byStage[m.stage] ||= []).push(m);
+  $('markers').innerHTML = Object.keys(STAGE_INFO).filter((st) => byStage[st])
+    .map((st) => `<div class="marker-group"><div class="meta">${STAGE_INFO[st].label}</div><div class="list">${byStage[st].map((m) => `<span class="tag learned">${SAQ.esc(m.kw)}</span>`).join('')}</div></div>`).join('')
+    || '<div class="empty">Детектор пока знает только базовые правила.</div>';
+
+  $('calls').innerHTML = lib.calls.length ? lib.calls.map((c) => `
+    <div class="call">
+      <div class="call-head">
+        <strong>${SAQ.esc(lib.schemes[c.scheme] || c.scheme)}</strong>
+        <span class="src ${c.source === 'live' ? 'live' : ''}">${c.source === 'live' ? 'Живой звонок · ' + SAQ.fmtTime(c.durationSec) : 'Симуляция'}</span>
+        <span class="meta">${new Date(c.ts).toLocaleString('ru-RU')}</span>
+      </div>
+      <p class="summary">${SAQ.esc(c.summary)}</p>
+      ${c.key_phrases?.length ? `<p class="secondary" style="margin-top:4px">Фразы: ${c.key_phrases.map((p) => '«' + SAQ.esc(p) + '»').join(', ')}</p>` : ''}
+      <details><summary>Расшифровка, ${c.transcript.length} реплик</summary>
+        ${c.transcript.map((t) => `<div class="tline"><b>${t.role === 'scammer' ? 'Мошенник' : 'Күлпаш апа'}:</b> ${SAQ.esc(t.text)}</div>`).join('')}
+      </details>
+    </div>`).join('') : '<div class="empty">Разговоров пока нет.</div>';
+
+  $('usage').textContent = tokensLine(lib.usage || {});
+})();
+</script>
+</body>
+</html>

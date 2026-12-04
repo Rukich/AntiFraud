@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>SAQ · Семья</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+</head>
+<body>
+<main class="fam">
+  <div class="fam-head">
+    <a class="brand" href="/"><img src="/icon-192.png" alt="">SAQ · Семья</a>
+    <button class="btn small secondary" id="enable"><i data-i="bell"></i>Включить звук</button>
+  </div>
+  <div class="panel calm" id="idle">
+    <i data-i="shield"></i>
+    <h2>Всё спокойно</h2>
+    <p>Если вашему родственнику позвонят мошенники, здесь сразу появится тревога со звуком и вибрацией.</p>
+  </div>
+  <div id="list"></div>
+</main>
+
+<script src="/common.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let lastId = 0;
+let first = true;
+let audioCtx = null;
+
+$('enable').onclick = () => {
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    beep();
+    $('enable').innerHTML = SAQ.icon('check') + 'Звук включён';
+    $('enable').disabled = true;
+  } catch {}
+};
+
+function beep() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  [0, 0.25, 0.5].forEach((t) => {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.0001, now + t);
+    g.gain.exponentialRampToValueAtTime(0.4, now + t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.2);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(now + t);
+    o.stop(now + t + 0.22);
+  });
+}
+
+function render(a) {
+  $('idle').hidden = true;
+  const el = document.createElement('div');
+  el.className = 'fam-alert ' + (a.level === 'red' ? 'red' : 'yellow');
+  const title = a.level === 'red'
+    ? `${SAQ.esc(a.who)}: звонят мошенники`
+    : `${SAQ.esc(a.who)}: подозрительный звонок`;
+  el.innerHTML = `
+    <div class="t">${title}</div>
+    <div class="r">${SAQ.esc(a.reason)}</div>
+    <div class="time">${new Date(a.ts).toLocaleTimeString('ru-RU')} · риск ${Math.round(a.risk)}%</div>
+    ${a.level === 'red' ? '<div class="r" style="font-weight:600">Позвоните ей прямо сейчас.</div>' : ''}`;
+  $('list').prepend(el);
+}
+
+async function poll() {
+  try {
+    const { alerts, lastId: serverLast } = await SAQ.api('/api/alerts?since=' + (first ? 0 : lastId));
+    if (first) {
+      // при открытии показываем только то, что пришло за последние 10 минут
+      alerts.filter((a) => Date.now() - new Date(a.ts) < 10 * 60 * 1000).forEach(render);
+      first = false;
+    } else if (alerts.length) {
+      alerts.forEach(render);
+      beep();
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
+    }
+    // сервер перезапускали — счётчик начался заново
+    lastId = serverLast < lastId ? serverLast : Math.max(lastId, serverLast);
+  } catch {}
+  setTimeout(poll, 1500);
+}
+poll();
+</script>
+</body>
+</html>

@@ -174,6 +174,26 @@ textarea.input { height: auto; min-height: 140px; padding: 12px 14px; resize: ve
 .timer-box .meta { margin-top: 6px; }
 .persona .controls { display: grid; gap: 8px; padding: 0 20px 20px; }
 
+/* панель «Разведка в прямом эфире» */
+.intel { border-top: 1px solid var(--border); padding: 16px 20px 20px; }
+.intel-head { font-size: var(--text-secondary); font-weight: 600; margin-bottom: 12px; }
+.intel-row { margin-top: 14px; }
+.intel-row:first-of-type { margin-top: 0; }
+.intel-label { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--text-secondary); color: var(--fg-2); }
+.intel-label b { color: var(--fg); font-weight: 600; }
+.mood-track { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin-top: 6px; }
+.mood-fill { height: 100%; width: 0; border-radius: 4px; background: var(--accent); transition: width .6s ease, background-color .6s ease; }
+.trick { margin-top: 4px; font-weight: 500; }
+.caught { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-secondary); color: var(--fg-3); }
+.caught li { display: flex; align-items: center; gap: 8px; }
+.caught li.on { color: var(--fg); }
+.caught .box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--border-strong); display: grid; place-items: center; flex: none; }
+.caught li.on .box { background: var(--accent); border-color: var(--accent); color: #fff; }
+.caught .box .ic { width: 12px; height: 12px; }
+.intel .saved { padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); font-size: var(--text-secondary); color: var(--fg-2); }
+.intel .saved b { color: var(--fg); font-size: 1rem; }
+.bubble-tags { margin-top: 6px; font-size: var(--text-meta); color: var(--high); font-weight: 500; }
+
 .chat { display: flex; flex-direction: column; }
 .transcript { height: 52vh; min-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 20px; }
 .bubble { max-width: 76%; padding: 10px 14px; border-radius: var(--r-md); font-size: var(--text-body); }

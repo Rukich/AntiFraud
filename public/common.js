@@ -89,11 +89,13 @@ const SAQ = {
     SAQ.stopSpeaking();
     const token = SAQ._speakToken;
     const st = await SAQ.getStatus();
-    if (st && st.tts && st.tts[kind]) {
+    if (st && st.tts && st.tts[kind] && !SAQ._serverVoiceBroken) {
       try {
         await SAQ.playServerVoice(text, kind, token);
         return;
       } catch (e) {
+        // живой голос не ответил — до конца сессии говорим голосом браузера, чтобы не ждать каждый раз
+        SAQ._serverVoiceBroken = true;
         console.warn('Живой голос недоступен, говорю голосом браузера:', e.message);
       }
     }
@@ -102,11 +104,20 @@ const SAQ = {
   },
 
   async playServerVoice(text, kind, token) {
-    const res = await fetch('/api/tts', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text, kind }),
-    });
+    // не ждём живой голос дольше 7 секунд
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 7000);
+    let res;
+    try {
+      res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text, kind }),
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
     if (!res.ok) throw new Error('ошибка ' + res.status);
     const blob = await res.blob();
     if (token !== SAQ._speakToken) return;
@@ -120,6 +131,18 @@ const SAQ = {
       audio.onerror = () => { URL.revokeObjectURL(url); reject(new Error('не играет')); };
       audio.play().catch(reject);
     });
+  },
+
+  // iPhone и некоторые браузеры разрешают озвучку только после нажатия кнопки.
+  // Вызываем это прямо в обработчике нажатия — дальше голос работает без ограничений.
+  unlockSpeech() {
+    if (SAQ._unlocked || !('speechSynthesis' in window)) return;
+    SAQ._unlocked = true;
+    try {
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      speechSynthesis.speak(u);
+    } catch {}
   },
 
   speakBrowser(text, kind = 'granny') {
@@ -146,6 +169,7 @@ const SAQ = {
       u.onerror = finish;
       // страховка: браузер иногда не присылает onend
       setTimeout(finish, 3000 + say.length * 140);
+      if (speechSynthesis.paused) speechSynthesis.resume();
       speechSynthesis.speak(u);
     });
   },

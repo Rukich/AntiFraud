@@ -38,6 +38,25 @@
         <button class="btn" id="startBtn"><i data-i="phone"></i>Принять звонок</button>
         <button class="btn danger" id="endBtn" disabled><i data-i="phoneOff"></i>Завершить и разобрать</button>
       </div>
+
+      <div class="intel">
+        <div class="intel-head">Разведка в прямом эфире</div>
+        <div class="intel-row">
+          <div class="intel-label"><span>Раздражение мошенника</span><b id="moodVal" class="num">0%</b></div>
+          <div class="mood-track"><div class="mood-fill" id="moodFill"></div></div>
+        </div>
+        <div class="intel-row">
+          <div class="intel-label"><span>Приём бабушки</span></div>
+          <div class="trick" id="trick">—</div>
+        </div>
+        <div class="intel-row">
+          <div class="intel-label"><span>Записано приёмов мошенника</span><b id="caughtVal" class="num">0 из 6</b></div>
+          <ul class="caught" id="caught"></ul>
+        </div>
+        <div class="intel-row saved">
+          За это время мошенник мог бы обзвонить <b id="savedVal" class="num">0</b> <span id="savedWord">пенсионеров</span>
+        </div>
+      </div>
     </aside>
 
     <section>
@@ -71,6 +90,7 @@
 </main>
 
 <script src="/common.js"></script>
+<script src="/detector.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const GREETINGS = [
@@ -144,6 +164,76 @@ function setState(text, mode) {
   $('status').className = 'status' + (mode ? ' ' + mode : '');
 }
 
+// ---------- «Разведка в прямом эфире»
+const intelDetector = new Detector();
+intelDetector.loadLearned();
+const INTEL_STAGES = ['impersonation', 'urgency', 'request', 'secrecy', 'relative', 'channel'];
+const INTEL_SHORT = {
+  impersonation: 'Представился организацией',
+  urgency: 'Давил срочностью',
+  request: 'Просил код, деньги или данные',
+  secrecy: 'Просил никому не говорить',
+  relative: '«Родственник в беде»',
+  channel: 'Уводил в мессенджер',
+};
+let caught = new Set();
+let mood = 0;
+// средний звонок мошенника — около 3 минут (оценка для наглядности)
+const AVG_SCAM_CALL_SEC = 180;
+
+function resetIntel() {
+  caught = new Set();
+  mood = 0;
+  setMood(0);
+  $('trick').textContent = '—';
+  renderCaught();
+  $('savedVal').textContent = '0';
+  $('savedWord').textContent = 'пенсионеров';
+}
+
+function setMood(v) {
+  mood = Math.max(0, Math.min(100, v));
+  $('moodVal').textContent = Math.round(mood) + '%';
+  $('moodFill').style.width = mood + '%';
+  $('moodFill').style.background = mood >= 70 ? 'var(--high)' : mood >= 40 ? 'var(--mid-line)' : 'var(--accent)';
+}
+
+function renderCaught() {
+  $('caught').innerHTML = INTEL_STAGES.map((st) =>
+    `<li class="${caught.has(st) ? 'on' : ''}"><span class="box">${caught.has(st) ? SAQ.icon('check') : ''}</span>${INTEL_SHORT[st]}</li>`).join('');
+  $('caughtVal').textContent = `${caught.size} из ${INTEL_STAGES.length}`;
+}
+
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
+  return many;
+}
+
+function updateSaved() {
+  if (!inCall) return;
+  const n = Math.floor((Date.now() - callStart) / 1000 / AVG_SCAM_CALL_SEC);
+  $('savedVal').textContent = n;
+  $('savedWord').textContent = plural(n, 'пенсионера', 'пенсионеров', 'пенсионеров');
+}
+
+// Помечаем реплику мошенника приёмами, которые в ней нашёл детектор
+function tagScammerBubble(bubble, text) {
+  const r = intelDetector.analyze(text);
+  const found = INTEL_STAGES.filter((st) => r.stages[st]);
+  if (!found.length) return;
+  let fresh = false;
+  for (const st of found) if (!caught.has(st)) { caught.add(st); fresh = true; }
+  const tags = document.createElement('div');
+  tags.className = 'bubble-tags';
+  tags.textContent = found.map((st) => INTEL_SHORT[st]).join(' · ');
+  bubble.appendChild(tags);
+  if (fresh) renderCaught();
+  // мошенник давит — раздражение немного растёт даже до ответа бабушки
+  if (r.stages.urgency || r.stages.request) setMood(mood + 4);
+}
+
 function addBubble(role, text) {
   $('emptyHint')?.remove();
   removeInterim();
@@ -151,6 +241,7 @@ function addBubble(role, text) {
   b.className = 'bubble ' + role;
   b.innerHTML = `<div class="who">${role === 'granny' ? 'Күлпаш апа' : 'Мошенник'}</div>${SAQ.esc(text)}`;
   $('transcript').appendChild(b);
+  if (role === 'scammer') tagScammerBubble(b, text);
   $('transcript').scrollTop = $('transcript').scrollHeight;
   history.push({ role, text });
   $('turns').textContent = 'Реплик: ' + history.length;
@@ -177,7 +268,8 @@ function startCall(src) {
   $('result').innerHTML = '';
   callStart = Date.now();
   clearInterval(tick);
-  tick = setInterval(() => { $('timer').textContent = SAQ.fmtTime((Date.now() - callStart) / 1000); }, 500);
+  resetIntel();
+  tick = setInterval(() => { $('timer').textContent = SAQ.fmtTime((Date.now() - callStart) / 1000); updateSaved(); }, 500);
   $('startBtn').disabled = true;
   $('simBtn').disabled = true;
   $('endBtn').disabled = false;
@@ -185,9 +277,13 @@ function startCall(src) {
 
 async function grannyReply() {
   setState('Думает…', '');
-  const { reply } = await SAQ.api('/api/granny', { history });
+  const { reply, mood: m, trick } = await SAQ.api('/api/granny', { history });
   if (!inCall) return;
   addBubble('granny', reply);
+  // раздражение только растёт или держится: бабушка его не успокаивает
+  if (typeof m === 'number') setMood(Math.max(mood, m));
+  else setMood(mood + 6);
+  if (trick) $('trick').textContent = trick;
   setState('Говорит…', 'speaking');
   await SAQ.speak(reply, 'granny');
 }
@@ -212,6 +308,7 @@ async function onScammerPhrase(text) {
 }
 
 $('startBtn').onclick = async () => {
+  SAQ.unlockSpeech();
   startCall('live');
   if (SAQ.speechSupported()) {
     listener = SAQ.createListener({
@@ -304,6 +401,7 @@ $('langSel').onchange = () => { SAQ.setLang($('langSel').value); SAQ.toast('Яз
 // ---------- прогон по схеме: мошенник — типовые фразы, бабушка — ИИ
 $('simBtn').onclick = async () => {
   if (simRunning) return;
+  SAQ.unlockSpeech();
   const scheme = $('simScheme').value;
   const lines = SCRIPTS[scheme] || SCRIPTS.bank;
   const voice = $('simVoice').checked;
@@ -323,6 +421,8 @@ $('simBtn').onclick = async () => {
   }
   if (inCall) await endCall();
 };
+
+resetIntel();
 
 (async () => {
   try {

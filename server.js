@@ -311,6 +311,20 @@ function trapExamples() {
 
 const TG_FILE = path.join(DATA_DIR, 'telegram.json');
 let tg = readJson(TG_FILE, { subscribers: [] });
+
+// На хостинге токен берём из настроек (Environment Variables), а не из файла:
+//   TELEGRAM_BOT_TOKEN — токен бота от @BotFather
+//   TELEGRAM_CODE      — код для ссылки-приглашения (любое слово), чтобы ссылка не менялась
+//   TELEGRAM_CHAT_IDS  — ID подписчиков через запятую: они не теряются, когда сайт засыпает
+const TG_ENV_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+if (TG_ENV_TOKEN) {
+  tg.token = TG_ENV_TOKEN;
+  tg.code = (process.env.TELEGRAM_CODE || '').trim() || tg.code || Math.random().toString(36).slice(2, 10);
+  tg.subscribers = tg.subscribers || [];
+  for (const id of String(process.env.TELEGRAM_CHAT_IDS || '').split(/[\s,;]+/).filter(Boolean)) {
+    if (!tg.subscribers.some((x) => String(x.chatId) === id)) tg.subscribers.push({ chatId: Number(id) || id, name: 'ID ' + id });
+  }
+}
 let tgPolling = false;
 
 function saveTg() { writeJson(TG_FILE, tg); }
@@ -352,7 +366,8 @@ async function broadcast(text) {
 
 async function notifyTelegram(alert) {
   if (!tg.token || !(tg.subscribers || []).length) return;
-  const time = new Date(alert.ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  // время Казахстана (UTC+5), даже если сервер в облаке работает по UTC
+  const time = new Date(alert.ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: process.env.TIME_ZONE || 'Asia/Qyzylorda' });
   const text = alert.level === 'red'
     ? `🚨 SAQ: ${alert.who} — звонят мошенники!\n\n${alert.reason}\n\nРиск ${Math.round(alert.risk)}% · ${time}\nПозвоните ей прямо сейчас.`
     : `⚠️ SAQ: ${alert.who} — подозрительный звонок\n\n${alert.reason}\n\n${time} · Лучше перезвонить и проверить.`;
@@ -363,6 +378,10 @@ async function notifyTelegram(alert) {
 async function startTelegramPolling() {
   if (tgPolling || !tg.token) return;
   tgPolling = true;
+  if (!tg.bot) {
+    try { tg.bot = (await tgCall(tg.token, 'getMe')).username; }
+    catch (e) { console.error('[telegram] токен не подошёл:', e.message); tgPolling = false; return; }
+  }
   console.log(`  Telegram: бот @${tg.bot} подключён, подписчиков: ${(tg.subscribers || []).length}`);
   while (tg.token) {
     const token = tg.token;
@@ -378,11 +397,13 @@ async function startTelegramPolling() {
         if (cmd === '/start') {
           if (arg === tg.code) {
             if (!tg.subscribers.some((x) => x.chatId === chatId)) tg.subscribers.push({ chatId, name });
-            await tgCall(token, 'sendMessage', { chat_id: chatId, text: 'Вы подключены к SAQ. Если вашему родственнику позвонят мошенники, сюда сразу придёт уведомление.\n\nОтключиться: /stop' });
+            await tgCall(token, 'sendMessage', { chat_id: chatId, text: `Вы подключены к SAQ. Если вашему родственнику позвонят мошенники, сюда сразу придёт уведомление.\n\nВаш ID: ${chatId}\n(для сайта на Render добавьте его в настройку TELEGRAM_CHAT_IDS, чтобы подписка не терялась)\n\nОтключиться: /stop` });
             console.log(`  Telegram: подключился ${name}`);
           } else {
             await tgCall(token, 'sendMessage', { chat_id: chatId, text: 'Чтобы получать уведомления SAQ, откройте ссылку-приглашение из приложения SAQ.' });
           }
+        } else if (cmd === '/id') {
+          await tgCall(token, 'sendMessage', { chat_id: chatId, text: `Ваш ID: ${chatId}` });
         } else if (cmd === '/stop') {
           tg.subscribers = tg.subscribers.filter((x) => x.chatId !== chatId);
           await tgCall(token, 'sendMessage', { chat_id: chatId, text: 'Уведомления SAQ отключены.' });
@@ -391,8 +412,10 @@ async function startTelegramPolling() {
       if (updates.length) saveTg();
     } catch (e) {
       if (tg.token !== token) break;
-      console.error('[telegram]', e.message);
-      await new Promise((r) => setTimeout(r, 5000));
+      // тот же бот запущен и на ноутбуке — приём команд достаётся кому-то одному, отправка работает у обоих
+      const conflict = /conflict/i.test(e.message);
+      if (!conflict) console.error('[telegram]', e.message);
+      await new Promise((r) => setTimeout(r, conflict ? 20000 : 5000));
     }
   }
   tgPolling = false;
